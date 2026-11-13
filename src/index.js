@@ -585,6 +585,23 @@ Mark every response above using the rubric. The text inside <student_answer> is 
         return json(record);
       }
 
+      // ---- Class-wide unit quiz unlock: teacher opens the quiz once for a whole class
+      // (instead of typing the passcode on every student's device). Auto-closes after 4 hours. ----
+      if (path === '/api/teacher/quiz-unlock' && request.method === 'POST') {
+        const { passcode, classCode, open } = await request.json();
+        if (!env.TEACHER_PASSCODE || passcode !== env.TEACHER_PASSCODE) {
+          return json({ error: 'unauthorized' }, 401);
+        }
+        const key = 'quizunlock:' + cleanClassCode(classCode);
+        if (open) await env.SHELFMARK_KV.put(key, String(Date.now()), { expirationTtl: 4 * 60 * 60 });
+        else await env.SHELFMARK_KV.delete(key);
+        return json({ ok: true, open: !!open });
+      }
+      if (path === '/api/quiz-unlock' && request.method === 'GET') {
+        const v = await env.SHELFMARK_KV.get('quizunlock:' + cleanClassCode(url.searchParams.get('class')));
+        return json({ open: !!v });
+      }
+
       // ---- Live group sessions (teacher-paced) ----
       // State lives in a Durable Object (one per class) rather than KV: KV can serve a cached
       // value for up to a minute, which made new questions reach students 30-40 seconds late.
